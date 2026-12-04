@@ -72,6 +72,9 @@ Update XX.XX.2024:
 - fixed a crash if SDL couldn't be initialised
 - fixed 16bpp rendering in GEM on SuperVidel
 - switched fully to SDL audio
+- '-d' asks for triple buffering and falls back to double buffering where
+  triple buffering isn't available (FireBee, Vampire V4, Milan, NOVA, CTPCI
+  booted on the Radeon); in a GEM window it has no effect
 
 lb.tos: Atari (68020+FPU) version.
 lb_fb.tos: FireBee version.

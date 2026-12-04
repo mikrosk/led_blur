@@ -83,7 +83,8 @@ static void Init()
 }
 
 const char *usage_str = "Command line options:\n"
-	"-d\tdouble buffering\n"
+	"-d\ttriple buffering (double buffering where\n"
+	"\tnot available, no effect in a GEM window)\n"
 	"-f\tfullscreen\n"
 	"-m\tno music\n"
 	"-p\tprint fps\n"
@@ -116,7 +117,7 @@ int main(int argc, char *argv[])
 				break;
 
 			case 'd':
-				double_buffer = SDL_DOUBLEBUF;
+				double_buffer = SDL_TRIPLEBUF;
 				break;
 
 			case 'h':
