@@ -501,11 +501,12 @@ void RunScene3d(unsigned short *vram, int sn)
             objn = 24;
 
             int fcuk = 8192;
+            /* also when the first frame of the part comes after 2048 ticks */
+            object[objn].pos.z = 2047-(prticks<2047 ? prticks : 2047)/1.1;
             if (prticks<2048)
             {
                 object[objn].rot.x = -PI/2;
                 object[objn].rot.z = (prticks/2047.0) * 2*PI;
-                object[objn].pos.z = 2047-prticks/1.1;
             }
             else if (prticks<4096+fcuk)
             {
