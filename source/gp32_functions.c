@@ -150,17 +150,29 @@ int GpLcdSurfaceGet(GPDRAWSURFACE * ptgpds)
 #error "failed to detect byteorder, define LITTLE_ENDIAN or BIG_ENDIAN"
 #endif
 
+/* The two pixels of a long in memory order, and a long made of two pixels */
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+#define FIRST(l)	((l) >> 16)
+#define SECOND(l)	((l) & 0xFFFF)
+#define PAIR(a, b)	(((uint32_t)(a) << 16) | (b))
+#else
+#define FIRST(l)	((l) & 0xFFFF)
+#define SECOND(l)	((l) >> 16)
+#define PAIR(a, b)	(((uint32_t)(b) << 16) | (a))
+#endif
+
+/* Swaps the bytes of both pixels in a long */
+#define SWAP_BYTES(l)	((((l) & 0x00FF00FF) << 8) | (((l) >> 8) & 0x00FF00FF))
+
 void GP32toPC(unsigned short *gp32v16, int bpp, SDL_Surface *screen)
 {
     if (bpp != 16)
         return;
 
     int x, y;
-    unsigned short c;
-    unsigned short *vram;
-    vram=(unsigned short*)screen->pixels;
     const size_t lcd_real_width = screen->pitch / screen->format->BytesPerPixel;
-    unsigned short *gp32vram = (unsigned short*)gp32v16;
+    unsigned short *vram = (unsigned short*)screen->pixels;
+    const uint32_t *column = (const uint32_t*)(gp32v16 + LCD_HEIGHT - 2);
 
     /* Green is not checked: some drivers (e.g. NVDI on Falcon) report
        bit 5 as overlay, giving Gmask 0x07C0 for a 565 layout */
@@ -168,37 +180,54 @@ void GP32toPC(unsigned short *gp32v16, int bpp, SDL_Surface *screen)
     	(screen->format->Rmask == 0xF800)
     	&& (screen->format->Bmask == 0x001F);
 
+    /* The GP32 LCD is rotated: its buffer holds columns, bottom pixel first.
+       1x: the buffer is read in order and the screen written column by
+       column, bottom to top; on a 68060 this is the faster way to write
+       to video memory (ST-RAM, SuperVidel VRAM).
+       2x: a long read from a column holds two vertically adjacent pixels:
+       the first one for screen row y+1, the second one for row y. So two
+       pairs of screen rows are written per pass, left to right. */
     switch(scale)
 	{
 	case 0:
-            vram += (LCD_HEIGHT - 1) * lcd_real_width;
-            for (x=0; x<LCD_WIDTH; x++)
             {
-                unsigned short *y_vram = vram++;
-                for (y=LCD_HEIGHT - 1; y>=0; y--)
+                const unsigned short *gp32vram = gp32v16;
+                vram += (LCD_HEIGHT - 1) * lcd_real_width;
+                for (x=0; x<LCD_WIDTH; x++)
                 {
-                    *y_vram = native565 ? *gp32vram++ : __builtin_bswap16(*gp32vram++);
-                    y_vram-=lcd_real_width;
+                    unsigned short *y_vram = vram++;
+                    for (y=LCD_HEIGHT - 1; y>=0; y--)
+                    {
+                        *y_vram = native565 ? *gp32vram++ : __builtin_bswap16(*gp32vram++);
+                        y_vram-=lcd_real_width;
+                    }
                 }
             }
             break;
 
 	case 1:
-            vram += (LCD_HEIGHT - 1) * 2 * lcd_real_width;
-            for (x=0; x<LCD_WIDTH; x++)
+            for (y=0; y<LCD_HEIGHT; y+=2)
             {
-                uint32_t *y_vram = (uint32_t*)vram;
-                vram += 2;
-                for (y=LCD_HEIGHT - 1; y>=0; y--)
+                uint32_t *upper_row = (uint32_t*)vram;
+                uint32_t *lower_row = (uint32_t*)(vram + 2 * lcd_real_width);
+                const size_t w = lcd_real_width / 2;
+                const uint32_t *gp32vram = column--;
+                for (x=0; x<LCD_WIDTH; x++)
                 {
-                    c = native565 ? *gp32vram++ : __builtin_bswap16(*gp32vram++);
-                    uint32_t c32 = (c<<16) | c;
+                    uint32_t c = *gp32vram;
+                    gp32vram += LCD_HEIGHT/2;
 
-                    *y_vram = c32;
-                    *(y_vram + lcd_real_width/2) = c32;
+                    if (!native565)
+                        c = SWAP_BYTES(c);
 
-                    y_vram-=lcd_real_width;
+                    const uint32_t upper = PAIR(SECOND(c), SECOND(c));
+                    const uint32_t lower = PAIR(FIRST(c), FIRST(c));
+                    upper_row[w] = upper;
+                    *upper_row++ = upper;
+                    lower_row[w] = lower;
+                    *lower_row++ = lower;
                 }
+                vram += 4 * lcd_real_width;
             }
             break;
 

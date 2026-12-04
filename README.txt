@@ -75,6 +75,8 @@ Update XX.XX.2024:
 - '-d' asks for triple buffering and falls back to double buffering where
   triple buffering isn't available (FireBee, Vampire V4, Milan, NOVA, CTPCI
   booted on the Radeon); in a GEM window it has no effect
+- faster screen conversion: on a 68030 it takes about 30% less time, with
+  '-s' about 50% less
 
 lb.tos: Atari (68020+FPU) version.
 lb_fb.tos: FireBee version.
